@@ -8,21 +8,23 @@ echo ========================================
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo Node.js was not found. Install Node.js 22 LTS from https://nodejs.org/ and run this file again.
+  echo Node.js was not found. Install Node.js 22.23.4+ LTS from https://nodejs.org/ and run this file again.
   pause
   exit /b 1
 )
 
-where npm >nul 2>nul
+REM The project uses pnpm (see package.json "packageManager"). corepack
+REM ships with Node.js and installs the pinned pnpm version for us.
+where corepack >nul 2>nul
 if errorlevel 1 (
-  echo npm was not found. Reinstall Node.js 22 LTS and run this file again.
+  echo corepack was not found. It ships with Node.js 22. Install Node.js 22.23.4+ and run this file again.
   pause
   exit /b 1
 )
 
 if not exist node_modules (
   echo Installing dependencies...
-  call npm install
+  call corepack pnpm install
   if errorlevel 1 (
     echo Dependency installation failed.
     pause
@@ -31,7 +33,7 @@ if not exist node_modules (
 )
 
 echo Starting the website at http://localhost:4321
-call npm run dev
+call corepack pnpm run dev
 
 if errorlevel 1 (
   echo.

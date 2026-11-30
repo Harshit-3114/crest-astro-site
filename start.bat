@@ -9,10 +9,20 @@ echo   Crest Automotive Care - local development setup
 echo ============================================================
 echo.
 
-where npm >nul 2>&1
+where node >nul 2>&1
 if errorlevel 1 (
-  echo [ERROR] Node.js/npm was not found on PATH.
-  echo Install Node.js 18+ from https://nodejs.org/ and run start.bat again.
+  echo [ERROR] Node.js was not found on PATH.
+  echo Install Node.js 22.23.4+ from https://nodejs.org/ and run start.bat again.
+  pause
+  exit /b 1
+)
+
+REM The project uses pnpm (see package.json "packageManager"). corepack
+REM ships with Node.js and installs the pinned pnpm version for us.
+where corepack >nul 2>&1
+if errorlevel 1 (
+  echo [ERROR] corepack was not found on PATH.
+  echo It ships with Node.js 22. Install Node.js 22.23.4+ and run start.bat again.
   pause
   exit /b 1
 )
@@ -31,8 +41,8 @@ if not defined PYTHON_CMD (
   exit /b 1
 )
 
-echo [1/4] Installing frontend dependencies with npm...
-call npm install
+echo [1/4] Installing frontend dependencies with pnpm...
+call corepack pnpm install
 if errorlevel 1 (
   echo [ERROR] Frontend dependency installation failed.
   pause
@@ -64,7 +74,7 @@ echo Backend:  http://127.0.0.1:8000/api/health
 echo.
 
 start "Crest Automotive - FastAPI backend" /D "%~dp0" cmd /k "backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload"
-start "Crest Automotive - Astro frontend" /D "%~dp0" cmd /k "npm run dev -- --host 0.0.0.0 --port 4321"
+start "Crest Automotive - Astro frontend" /D "%~dp0" cmd /k "corepack pnpm run dev --host 0.0.0.0 --port 4321"
 
 endlocal
 exit /b 0

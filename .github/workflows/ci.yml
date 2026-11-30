@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Astro 7.4.x requires Node 22.23.4 or newer.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.5"
+          cache: pnpm
+
+      # The project pins pnpm 10.12.4 in package.json under
+      # "packageManager". corepack reads that pin and installs the
+      # matching version, so the lockfile is always resolved by the
+      # version it was written for.
+      - name: Install pnpm
+        run: corepack enable && corepack prepare pnpm@10.12.4 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # astro check is the type-checker for .astro files. It reports
+      # errors, warnings and hints across every component and page.
+      - name: Type-check
+        run: pnpm check
+
+      # The build refuses to run without a clean HTTPS origin, because a
+      # build with the wrong canonical URLs, sitemap and robots.txt
+      # cannot be unpublished. A placeholder origin is used here
+      # deliberately - it is not the production domain.
+      - name: Build
+        env:
+          PUBLIC_SITE_URL: https://ci-build.invalid
+        run: pnpm build
+
+      # The SEO and security smoke test reads the built HTML and checks
+      # that every route has a title, a description, a canonical URL on
+      # the configured origin, exactly one H1, and a robots directive -
+      # and that the security headers and the chatbot's hardening are
+      # still in place.
+      - name: SEO and security smoke test
+        env:
+          PUBLIC_SITE_URL: https://ci-build.invalid
+        run: node scripts/check-seo-security.mjs
+
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.5"
+          cache: pnpm
+
+      - name: Install pnpm
+        run: corepack enable && corepack prepare pnpm@10.12.4 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Playwright downloads its own Chromium and the system libraries it
+      # needs. The test config no longer hardcodes a browser path, so it
+      # uses whichever binary Playwright installed.
+      - name: Install the Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      # The config starts the Astro dev server on port 4322 itself and
+      # waits for it to answer before running the first test.
+      - name: Run the end-to-end tests
+        run: pnpm test:e2e
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.5"
+          cache: pnpm
+
+      - name: Install pnpm
+        run: corepack enable && corepack prepare pnpm@10.12.4 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The audit is a gate, not a report. It failed on 55 advisories
+      # before the dependency upgrade in this repository - including a
+      # critical remote-code-execution flaw in Astro's AVIF image
+      # optimizer - so it is checked on every push.
+      - name: Audit the production dependencies
+        run: pnpm audit --prod

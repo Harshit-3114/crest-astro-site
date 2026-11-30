@@ -1,17 +1,21 @@
 # Crest Automotive Care Website
 
+[![CI](https://github.com/Harshit-3114/crest-astro-site/actions/workflows/ci.yml/badge.svg)](https://github.com/Harshit-3114/crest-astro-site/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A complete multi-page Astro website for Crest Automotive Care, focused on premium car detailing, Rodim PPF, ceramic coatings, monthly care packages, DLF Gurugram service intent, and enquiry conversion.
 
 ## Run locally
 
-On macOS, Linux, or a terminal with pnpm available:
+Requires **Node.js 22.23.4 or newer** and pnpm (the project pins pnpm 10.12.4 in `package.json`, and `corepack` installs it for you):
 
 ```bash
+corepack enable
 pnpm install
 pnpm dev
 ```
 
-On Windows, double-click `start.bat`. It checks for Node.js/npm and Python 3, runs `npm install`, creates `backend\.venv`, installs `requirements.txt`, and opens the Astro frontend and FastAPI backend in separate terminal windows. The frontend runs at `http://localhost:4321/`; the backend health endpoint runs at `http://127.0.0.1:8000/api/health`.
+On Windows, double-click `start.bat`. It checks for Node.js/corepack and Python 3, runs `pnpm install`, creates `backend\.venv`, installs `requirements.txt`, and opens the Astro frontend and FastAPI backend in separate terminal windows. The frontend runs at `http://localhost:4321/`; the backend health endpoint runs at `http://127.0.0.1:8000/api/health`.
 
 The bundled backend is intentionally lightweight and ready for future booking, contact, or data integrations. It currently exposes `/api/health` and `/api/config`; the public static site remains fully usable without it.
 
@@ -30,7 +34,11 @@ If the local environment blocks package-manager lifecycle scripts, run `./node_m
 
 ## Site architecture
 
-The homepage is a scroll-driven 3D garage experience built with Three.js and GSAP. It moves through the entrance, Rodim PPF wall, ceramic coating wall, wash bay, and reception, using the supplied Google Flow image and video assets. Clickable walls and service cards open the relevant service films. Detailed content remains on dedicated routes: `/services` contains all 16 treatments and the full treatment matrix; `/packages` contains all monthly plans and their vehicle-category prices; `/protection` contains ceramic, graphene, Rodim PPF, warranties, coverage and add-ons; `/estimate` contains the live calculator; `/why-crest` contains the full reasons-to-choose-us content; `/locations` contains the three DLF communities and Google Maps; `/faq` contains the complete FAQ; and `/contact` contains the enquiry form and contact details.
+The homepage is a scroll-driven garage experience built from five full-height video stations — Entrance, Rodim PPF wall, Ceramic coating wall, Wash services wall and Reception — using the supplied Google Flow image and video assets. A desktop "studio rail" tracks the active station, and the PPF, coating and wash stations each open their service film in a lightbox. The `<img>` element is kept in the markup as a no-JS fallback but is deliberately hidden by CSS, because the video is the laid-out layer.
+
+Detailed content lives on dedicated routes: `/services` contains all 16 treatments across five chapters; `/protection` contains ceramic, graphene, Rodim PPF, warranties, coverage and add-ons; `/estimate` contains the live calculator; `/gallery` contains the studio photo record; `/why-crest` contains the full reasons-to-choose-us content; `/locations` contains the three DLF communities and Google Maps; `/faq` contains the complete FAQ; and `/contact` contains the enquiry form and contact details.
+
+Monthly care packages are quoted by the AI chatbot (see `api/crest-system-prompt.js`, section 7) and their prices live in `src/data/catalog.ts`. They do not have their own page; `/packages` was removed in the October 2026 redesign and replaced by `/gallery`.
 
 ## Images and shared layouts
 
@@ -69,15 +77,35 @@ The shared public and legal layouts include a rounded back-to-top button, rounde
 
 ## End-to-end tests
 
-Playwright tests live in `e2e/site.spec.ts` and are configured by `playwright.config.ts`. They cover the homepage, every primary public route, shared navigation, mobile navigation, the 16-treatment Services page, monthly packages, Protection page, calculator preselection, exact GST totals, core-treatment gating for add-ons, Rodim PPF/leather/ceramic add-ons, estimate-to-contact handoff, FAQ accordion, contact confirmation, and back-to-top behavior.
+Playwright tests live in `e2e/site.spec.ts` and are configured by `playwright.config.ts`. They cover the homepage garage experience and its five stations, every primary public route, shared navigation, mobile navigation, the 16-treatment Services page, the Protection page, calculator preselection, exact GST totals, core-treatment gating for add-ons, Rodim PPF/leather/ceramic add-ons, estimate-to-contact handoff, FAQ accordion, contact confirmation, and back-to-top behavior.
 
 Run them before pushing to Vercel:
 
 ```bash
+pnpm exec playwright install chromium   # once
 pnpm test:e2e
 ```
 
-The test runner starts Astro on port 4322 and uses Chromium. Use `CHROMIUM_PATH` if the CI environment stores Chromium at a different path. It creates an HTML report in `playwright-report/`; failure screenshots and traces are stored under `test-results/`, and both directories are ignored from source control and Vercel uploads.
+The test runner starts Astro on port 4322 and uses Chromium. It uses the browser Playwright downloaded; set `CHROMIUM_PATH` if you need a different binary. It creates an HTML report in `playwright-report/`; failure screenshots and traces are stored under `test-results/`, and both directories are ignored from source control and Vercel uploads.
+
+The dev server is started with `astro dev --ignore-lock` so it always runs in the foreground. Without that flag Astro starts the server as a detached background process whenever it detects an AI-agent environment (`OPENCODE`, `CLAUDECODE`, `GEMINI_CLI`, …), the command returns immediately, and Playwright tears the server down as "exited early" — every test then fails with a connection error. Astro 7.2.4 backgrounded unconditionally, so the suite could never pass on Windows at all.
+
+## Continuous integration
+
+CI runs three jobs on every push and pull request:
+
+| Job | What it proves |
+|---|---|
+| Build and type-check | `astro check` reports no errors, the site builds, and the SEO/security smoke test finds no failures across the built HTML |
+| End-to-end tests | The Playwright suite passes against a real browser |
+| Dependency audit | `pnpm audit --prod` reports no known vulnerabilities |
+
+The audit job is a gate, not a report. It failed on 55 advisories before the
+dependency work in this repository — including a critical remote-code-execution
+flaw in Astro's AVIF image optimizer, which the pinned version was exposed to.
+The versions are now pinned rather than floating, and the transitive
+dependencies that could not be fixed from the top level are pinned through
+`pnpm.overrides`.
 
 ## Post-deployment monitoring
 
@@ -85,7 +113,7 @@ Use `POST-DEPLOYMENT-MONITORING.md` for the production runbook. It covers Vercel
 
 ## Vercel deployment
 
-This project is configured for Vercel through `vercel.json` and `astro.config.mjs`. It uses static output, `pnpm install --frozen-lockfile`, `pnpm build`, and the `dist` output directory. The project includes cache headers for generated images and Astro assets, plus baseline security response headers. `package.json` pins the deployment runtime to Node 22 and pnpm 10.12.4.
+This project is configured for Vercel through `vercel.json` and `astro.config.mjs`. It uses static output, `pnpm install --frozen-lockfile`, `pnpm build`, and the `dist` output directory. The project includes cache headers for generated images and Astro assets, plus baseline security response headers. `package.json` pins the deployment runtime to Node 22.23.4+ and pnpm 10.12.4.
 
 To deploy from the Vercel dashboard, import the repository, keep the detected Astro framework, and use the committed configuration. If Vercel asks for overrides, use `pnpm install --frozen-lockfile` as the install command, `pnpm build` as the build command, and `dist` as the output directory. Vercel will serve the Astro pages as static files and deploy `api/chat.js` as a serverless function.
 

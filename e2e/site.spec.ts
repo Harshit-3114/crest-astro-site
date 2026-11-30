@@ -1,19 +1,34 @@
 import { expect, test } from '@playwright/test';
 
-const publicRoutes = ['/services', '/packages', '/protection', '/rodim', '/estimate', '/why-crest', '/locations', '/faq', '/contact'];
-const navLabels = ['Services', 'Packages', 'Protection', 'Rodim PPF', 'Estimate', 'Locations', 'Contact'];
+// The routes that exist and are linked from the primary navigation.
+// /packages was removed in the October 2026 redesign and replaced by
+// /gallery; the nav below is what src/layouts/SiteLayout.astro renders.
+const publicRoutes = ['/services', '/gallery', '/protection', '/rodim', '/estimate', '/why-crest', '/locations', '/faq', '/contact'];
+const navLabels = ['Services', 'Protection', 'Rodim PPF', 'Estimate', 'Locations', 'Gallery', 'Contact'];
+
+// Routes whose opening is a full-height hero rather than a compact
+// header-sized block. /services and /gallery are deliberately taller:
+// their intros are vertically centred in a near-viewport-height
+// section, so the h1 sits lower than on the other inner pages. The
+// "compact and header-safe" check below applies to the rest.
+const tallHeroRoutes = new Set(['/services', '/gallery']);
 
 test.describe('Crest Automotive multi-page navigation', () => {
   test('homepage opens the scrollable garage experience and links to dedicated detail pages', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveTitle('Crest Automotive Care — The Garage Experience');
     await expect(page.locator('.garage-intro-card')).toContainText('Walk into');
-    await expect(page.locator('.garage-carousel-image')).toBeVisible();
+    // The carousel is video-first. The <img> fallback is deliberately
+    // hidden by CSS (display:none), and the video element is the one
+    // that is laid out. Asserting the image is visible would fail on
+    // a correct page.
+    await expect(page.locator('.garage-carousel-image')).toBeHidden();
+    await expect(page.locator('.garage-carousel-video')).toBeAttached();
     await expect(page.locator('section.garage-carousel-step')).toHaveCount(5);
     await expect(page.locator('section.garage-carousel-step[data-station="02"]')).toHaveAttribute('data-station-name', 'Rodim PPF wall');
     await expect(page.locator('section.garage-carousel-step[data-station="03"]')).toHaveAttribute('data-station-name', 'Ceramic coating wall');
     await expect(page.locator('section.garage-carousel-step[data-station="04"]')).toHaveAttribute('data-station-name', 'Wash services wall');
-    await expect(page.getByRole('button', { name: /Play PPF application/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Watch PPF application/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /Start an evaluation/i }).last()).toBeVisible();
     await expect(page.locator('table')).toHaveCount(0);
     for (const label of navLabels) await expect(page.locator('.desktop-nav').getByRole('link', { name: label, exact: true })).toBeVisible();
@@ -53,7 +68,12 @@ test.describe('Crest Automotive multi-page navigation', () => {
         expect(opening.h1Count, `${route} should have one main heading`).toBe(1);
         expect(opening.bodyWidth, `${route} should not overflow horizontally`).toBeLessThanOrEqual(opening.viewportWidth);
         expect(opening.headingTop, `${route} h1 should be inside the initial viewport`).toBeLessThan(viewport.height);
-        expect(opening.headingTop - opening.headerBottom, `${route} h1 should start near the header`).toBeLessThanOrEqual(viewport.maxOffset);
+        // A tall hero centres its heading in a near-viewport-height
+        // section, so it sits lower by design. It still has to be
+        // inside the first screen, which the assertion above covers.
+        if (!tallHeroRoutes.has(route)) {
+          expect(opening.headingTop - opening.headerBottom, `${route} h1 should start near the header`).toBeLessThanOrEqual(viewport.maxOffset);
+        }
       }
     }
   });
@@ -62,8 +82,11 @@ test.describe('Crest Automotive multi-page navigation', () => {
     await page.goto('/');
     await page.locator('.desktop-nav').getByRole('link', { name: 'Services', exact: true }).click();
     await expect(page).toHaveURL(/\/services\/?$/);
-    await expect(page.getByRole('heading', { name: /Choose the ritual/i })).toBeVisible();
-    await expect(page.locator('.service-row')).toHaveCount(16);
+    await expect(page.getByRole('heading', { name: /Detailing that respects/i })).toBeVisible();
+    // The treatments are rendered as cards inside five chapters. All
+    // 16 of them must be present.
+    await expect(page.locator('.service-card')).toHaveCount(16);
+    await expect(page.locator('.service-chapter')).toHaveCount(5);
   });
 
   test('Rodim page presents verified product links and no removed legacy film offering', async ({ page }) => {

@@ -1,6 +1,12 @@
 import { chromium } from '@playwright/test';
 
-const browser = await chromium.launch({ headless: true, executablePath: '/usr/bin/chromium' });
+// Use the browser Playwright downloaded. CHROMIUM_PATH can point at a
+// different binary, but the default must not be a hardcoded path that
+// only exists on one platform.
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+});
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const requests = [];
 let responseNumber = 0;
